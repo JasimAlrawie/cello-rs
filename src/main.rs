@@ -9,8 +9,8 @@ use assets::GameAssets;
 use audio::{sync_music_mute, AudioState};
 use constants::{FIXED_HZ, WORLD_H, WORLD_W};
 use game::{
-    fixed_tick_simulation, handle_editor_mouse, handle_input, orient_adjacent_tiles,
-    process_level_requests, setup_world, AppState, CellGrid, GameState, ProceduralSprites,
+    handle_editor_mouse, handle_input, orient_adjacent_tiles,
+    process_level_requests, setup_world, tick_player, tick_portals_and_hazards, tick_timers_and_idle, AppState, CellGrid, GameState, ProceduralSprites,
 };
 use level::LevelBank;
 use ui::{
@@ -78,7 +78,7 @@ fn main() {
         )
         .add_systems(
             FixedUpdate,
-            fixed_tick_simulation.run_if(in_state(AppState::Playing)),
+            (tick_timers_and_idle, tick_portals_and_hazards, tick_player).chain().run_if(in_state(AppState::Playing)),
         )
         .run();
 }

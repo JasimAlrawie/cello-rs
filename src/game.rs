@@ -1041,38 +1041,29 @@ fn export_level_json(gs: &GameState, grid: &CellGrid, _bank: &LevelBank) {
     }
 }
 
-/// Core 60 Hz deterministic fixed-step simulation matching original `p5.js` `frameRate(60)`.
-pub fn fixed_tick_simulation(
+/// System 1/3 (60 Hz): Timers, toast, win curtain, start-point marker, and idle tile animations.
+/// Uses <= 14 parameters (under Bevy's 16-parameter `IntoSystem` limit).
+pub fn tick_timers_and_idle(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
     assets: Res<GameAssets>,
-    proc_sprites: Res<ProceduralSprites>,
     audio: Res<AudioState>,
     mut gs: ResMut<GameState>,
     mut grid: ResMut<CellGrid>,
-    mut player_q: Query<(&mut PlayerEntity, &mut Transform, &mut Sprite), (Without<CannonTile>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut cannons: Query<(&TileCell, &mut CannonTile)>,
-    mut bullets: Query<(Entity, &mut BulletEntity, &mut Transform), (Without<PlayerEntity>, Without<CannonTile>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut spikes: Query<(&mut SpikeTile, &mut Transform), (Without<PlayerEntity>, Without<BulletEntity>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut winstars: Query<(&TileCell, &mut Transform), (With<WinStarTile>, Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut keys_q: Query<(&TileCell, &mut Transform), (With<KeyTile>, Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut bomb_items: Query<(&TileCell, &mut Transform), (With<BombItemTile>, Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut doors: Query<(&TileCell, &mut DoorTile, &mut Transform), (Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut iron_doors: Query<(&TileCell, &mut IronDoorTile, &mut Transform), (Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut buttons: Query<(&TileCell, &mut ButtonTile, &mut Sprite), (Without<PlayerEntity>, Without<BombTile>)>,
-    mut dashes: Query<(&DashTile, &mut Transform), (Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut traps: Query<(&TileCell, &mut TrapTile, &mut Visibility), (Without<PlayerEntity>, Without<StartPointMarker>)>,
-    mut bombs: Query<(Entity, &TileCell, &mut BombTile, &mut Sprite), (Without<PlayerEntity>, Without<ButtonTile>)>,
-    mut portals: Query<(Entity, &TileCell, &mut PortalTile, &mut Transform), (Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalInnerLayer>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut portal_inners: Query<(Entity, &PortalInnerLayer, &mut Transform), (Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalParticle>, Without<StartPointMarker>)>,
-    mut particles: Query<(Entity, &mut PortalParticle, &mut Transform), (Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<TrapTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<StartPointMarker>)>,
-    mut start_marker_q: Query<(&mut Transform, &mut Visibility), (With<StartPointMarker>, Without<TrapTile>, Without<PlayerEntity>, Without<BulletEntity>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<DashTile>, Without<BombTile>, Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>)>,
+    mut spikes: Query<(&mut SpikeTile, &mut Transform), (Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DashTile>, Without<DoorTile>, Without<IronDoorTile>, Without<StartPointMarker>)>,
+    mut winstars: Query<(&TileCell, &mut Transform), (With<WinStarTile>, Without<SpikeTile>, Without<KeyTile>, Without<BombItemTile>, Without<DashTile>, Without<DoorTile>, Without<IronDoorTile>, Without<StartPointMarker>)>,
+    mut keys_q: Query<(&TileCell, &mut Transform), (With<KeyTile>, Without<SpikeTile>, Without<WinStarTile>, Without<BombItemTile>, Without<DashTile>, Without<DoorTile>, Without<IronDoorTile>, Without<StartPointMarker>)>,
+    mut bomb_items: Query<(&TileCell, &mut Transform), (With<BombItemTile>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<DashTile>, Without<DoorTile>, Without<IronDoorTile>, Without<StartPointMarker>)>,
+    mut dashes: Query<(&DashTile, &mut Transform), (Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DoorTile>, Without<IronDoorTile>, Without<StartPointMarker>)>,
+    mut doors: Query<(&mut DoorTile, &mut Transform), (Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DashTile>, Without<IronDoorTile>, Without<StartPointMarker>)>,
+    mut iron_doors: Query<(&TileCell, &mut IronDoorTile, &mut Transform), (Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DashTile>, Without<DoorTile>, Without<StartPointMarker>)>,
+    mut start_marker_q: Query<(&mut Transform, &mut Visibility), (With<StartPointMarker>, Without<SpikeTile>, Without<WinStarTile>, Without<KeyTile>, Without<BombItemTile>, Without<DashTile>, Without<DoorTile>, Without<IronDoorTile>)>,
 ) {
     let dt = time.delta_secs();
     let fc = gs.frame_count;
     gs.frame_count = fc.wrapping_add(1);
 
-    // Update toast timer.
+    // Toast timer.
     if let Some(ref mut toast) = gs.toast {
         toast.elapsed += dt;
         if toast.elapsed >= TOAST_DELAY_SECS + TOAST_HOLD_SECS + TOAST_FADE_SECS {
@@ -1094,7 +1085,7 @@ pub fn fixed_tick_simulation(
         }
     }
 
-    // Update editor start-point marker visibility & position.
+    // Editor start-point marker visibility & position.
     if let Ok((mut sm_tf, mut sm_vis)) = start_marker_q.get_single_mut() {
         if gs.editor_mode {
             let wp = grid_to_world(gs.start_point.0 as f32, gs.start_point.1 as f32);
@@ -1105,7 +1096,6 @@ pub fn fixed_tick_simulation(
         }
     }
 
-    // Always animate visual idle motions.
     let fc_f = fc as f32;
     for (mut spike, mut tf) in &mut spikes {
         tf.rotation = Quat::from_rotation_z(-spike.timer / 25.0);
@@ -1135,8 +1125,8 @@ pub fn fixed_tick_simulation(
         );
     }
 
-    // Update doors & iron doors sliding open.
-    for (_tc, mut door, mut tf) in &mut doors {
+    // Sliding doors & iron doors.
+    for (mut door, mut tf) in &mut doors {
         if door.unlocked && door.open_offset < TILE_SIZE {
             door.open_offset = (door.open_offset + 2.0).min(TILE_SIZE);
         }
@@ -1163,6 +1153,29 @@ pub fn fixed_tick_simulation(
         };
         tf.translation = (idoor.base_pos + slide).extend(Z_TILE);
     }
+}
+
+/// System 2/3 (60 Hz): Portals, cyan particles, traps, cannons, bullets, and bombs.
+/// Uses <= 14 parameters.
+pub fn tick_portals_and_hazards(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    assets: Res<GameAssets>,
+    proc_sprites: Res<ProceduralSprites>,
+    audio: Res<AudioState>,
+    gs: Res<GameState>,
+    mut grid: ResMut<CellGrid>,
+    mut portals: Query<(Entity, &TileCell, &mut PortalTile, &mut Transform), (Without<PortalInnerLayer>, Without<PortalParticle>, Without<BulletEntity>)>,
+    mut portal_inners: Query<(Entity, &PortalInnerLayer, &mut Transform), (Without<PortalTile>, Without<PortalParticle>, Without<BulletEntity>)>,
+    mut particles: Query<(Entity, &mut PortalParticle, &mut Transform), (Without<PortalTile>, Without<PortalInnerLayer>, Without<BulletEntity>)>,
+    mut traps: Query<(&TileCell, &mut TrapTile, &mut Visibility)>,
+    mut cannons: Query<(&TileCell, &mut CannonTile)>,
+    mut bullets: Query<(Entity, &mut BulletEntity, &mut Transform), (Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>)>,
+    mut bombs: Query<(Entity, &TileCell, &mut BombTile, &mut Sprite)>,
+) {
+    let dt = time.delta_secs();
+    let fc = gs.frame_count;
+    let lerp_factor = (dt / 0.1).clamp(0.0, 1.0);
 
     // Portals: animate rotation, cooldowns, and cyan particles.
     let mut portal_positions: Vec<(Entity, usize, usize, u32)> = Vec::new();
@@ -1173,11 +1186,9 @@ pub fn fixed_tick_simulation(
         } else {
             portal.cooldown -= 1;
         }
-        let angle = -portal.timer / 100.0;
-        tf.rotation = Quat::from_rotation_z(angle);
+        tf.rotation = Quat::from_rotation_z(-portal.timer / 100.0);
         portal_positions.push((pe, tc.gx, tc.gy, portal.cooldown));
 
-        // Spawn 1 cyan particle per tick matching original `Particles(0, 0, color("cyan"), 25)`.
         let wp = grid_to_world(tc.gx as f32, tc.gy as f32);
         let p_angle = rng.gen_range(0.0..PI * 2.0);
         let p_speed = rng.gen_range(0.0..2.0);
@@ -1211,7 +1222,7 @@ pub fn fixed_tick_simulation(
         }
     }
 
-    // Traps toggle every 75 ticks (paused in editor mode).
+    // Traps & cannons (paused in editor mode).
     if !gs.editor_mode {
         for (tc, mut trap, mut vis) in &mut traps {
             if trap.timer >= TRAP_TOGGLE_TICKS {
@@ -1230,7 +1241,6 @@ pub fn fixed_tick_simulation(
             trap.timer += 1;
         }
 
-        // Cannons fire every 100 ticks.
         for (tc, mut cannon) in &mut cannons {
             if cannon.timer % CANNON_FIRE_RATE == 0 {
                 let wp = grid_to_world(tc.gx as f32, tc.gy as f32);
@@ -1255,9 +1265,8 @@ pub fn fixed_tick_simulation(
         }
     }
 
-    // Update bullets.
+    // Bullets.
     let step_bullets = fc % BULLET_STEP_INTERVAL == 0;
-    let lerp_factor = (dt / 0.1).clamp(0.0, 1.0);
     let mut portal_cd_updates: Vec<(Entity, u32)> = Vec::new();
     for (be, mut bullet, mut tf) in &mut bullets {
         let mut dead = false;
@@ -1283,7 +1292,6 @@ pub fn fixed_tick_simulation(
                         bullet.dir = dir.grid_delta();
                     }
                     Some(TileKind::Portal) => {
-                        // Find this portal and paired portal.
                         if let Some((src_e, _, _, src_cd)) =
                             portal_positions.iter().find(|(_, px, py, _)| *px == nx && *py == ny)
                         {
@@ -1315,15 +1323,21 @@ pub fn fixed_tick_simulation(
             continue;
         }
         let target = grid_to_world(bullet.gx as f32, bullet.gy as f32);
-        bullet.pos += (target - bullet.pos) * lerp_factor;
+        let delta = (target - bullet.pos) * lerp_factor;
+        bullet.pos += delta;
         tf.translation = bullet.pos.extend(Z_BULLET);
+    }
+
+    for (pe, cd) in portal_cd_updates {
+        if let Ok((_, _, mut portal, _)) = portals.get_mut(pe) {
+            portal.cooldown = cd;
+        }
     }
 
     // Placed bombs fuse & explosion.
     let mut destroyed_cells: Vec<(usize, usize)> = Vec::new();
     for (be, tc, mut bomb, mut sprite) in &mut bombs {
         if bomb.timer <= 0 {
-            // Destroy adjacent weak stones.
             for (dx, dy) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
                 if let Some(((ax, ay), cell)) = grid.adj(tc.gx, tc.gy, dx, dy) {
                     if matches!(cell.kind, Some(TileKind::Stone { weak: true })) {
@@ -1361,142 +1375,167 @@ pub fn fixed_tick_simulation(
         }
         grid.get_mut(cx, cy).kind = None;
     }
+}
 
-    // Player simulation.
-    if gs.play {
-        if let Ok((mut player, mut tf, mut sprite)) = player_q.get_single_mut() {
-            // Grid step every 10 ticks.
-            if fc % MOVE_INTERVAL == 0 && (player.dir.0 != 0 || player.dir.1 != 0) {
-                let nx = player.grid_x as i32 + player.dir.0;
-                let ny = player.grid_y as i32 + player.dir.1;
-                if let Some((gx, gy)) = in_bounds(nx, ny) {
-                    player.grid_x = gx;
-                    player.grid_y = gy;
+/// System 3/3 (60 Hz): Player grid step, collisions, tile interactions, portal teleport, and smooth interpolation.
+/// Uses <= 10 parameters.
+pub fn tick_player(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    assets: Res<GameAssets>,
+    audio: Res<AudioState>,
+    mut gs: ResMut<GameState>,
+    mut grid: ResMut<CellGrid>,
+    mut player_q: Query<(&mut PlayerEntity, &mut Transform, &mut Sprite), Without<ButtonTile>>,
+    mut doors: Query<&mut DoorTile>,
+    mut buttons: Query<(&mut ButtonTile, &mut Sprite), Without<PlayerEntity>>,
+    mut portals: Query<(Entity, &TileCell, &mut PortalTile)>,
+) {
+    if !gs.play {
+        return;
+    }
+
+    let dt = time.delta_secs();
+    let fc = gs.frame_count;
+    let lerp_factor = (dt / 0.1).clamp(0.0, 1.0);
+    let bob = (fc as f32 / 10.0).sin();
+
+    let Ok((mut player, mut tf, mut sprite)) = player_q.get_single_mut() else {
+        return;
+    };
+
+    // Grid step every 10 ticks.
+    if fc % MOVE_INTERVAL == 0 && (player.dir.0 != 0 || player.dir.1 != 0) {
+        let nx = player.grid_x as i32 + player.dir.0;
+        let ny = player.grid_y as i32 + player.dir.1;
+        if let Some((gx, gy)) = in_bounds(nx, ny) {
+            player.grid_x = gx;
+            player.grid_y = gy;
+        }
+    }
+
+    // Check `playerFront` (tile directly ahead in `player.dir`).
+    if player.dir.0 != 0 || player.dir.1 != 0 {
+        if let Some(((fx, fy), fcell)) = grid.adj(player.grid_x, player.grid_y, player.dir.0, player.dir.1) {
+            if let Some(TileKind::Door { unlocked: false }) = fcell.kind {
+                if player.keys > 0 {
+                    player.keys -= 1;
+                    if let Some(TileKind::Door { ref mut unlocked }) = grid.get_mut(fx, fy).kind {
+                        *unlocked = true;
+                    }
+                    if let Some(fe) = grid.get(fx, fy).entity {
+                        if let Ok(mut d) = doors.get_mut(fe) {
+                            d.unlocked = true;
+                        }
+                    }
+                    play_sfx(&mut commands, &audio, assets.sfx_door.clone());
                 }
             }
+            if grid.get(fx, fy).is_solid() {
+                player.dir = (0, 0);
+                if gs.collide_sfx_timer.is_none() {
+                    gs.collide_sfx_timer = Some(0.025);
+                }
+            }
+        }
+    }
 
-            // Check `playerFront` (tile directly ahead in `player.dir`).
-            if player.dir.0 != 0 || player.dir.1 != 0 {
-                if let Some(((fx, fy), fcell)) = grid.adj(player.grid_x, player.grid_y, player.dir.0, player.dir.1) {
-                    if let Some(TileKind::Door { unlocked: false }) = fcell.kind {
-                        if player.keys > 0 {
-                            player.keys -= 1;
-                            if let Some(TileKind::Door { ref mut unlocked }) = grid.get_mut(fx, fy).kind {
-                                *unlocked = true;
-                            }
-                            if let Some(fe) = grid.get(fx, fy).entity {
-                                if let Ok((_, mut d, _)) = doors.get_mut(fe) {
-                                    d.unlocked = true;
-                                }
-                            }
-                            play_sfx(&mut commands, &audio, assets.sfx_door.clone());
-                        }
-                    }
-                    if grid.get(fx, fy).is_solid() {
-                        player.dir = (0, 0);
-                        if gs.collide_sfx_timer.is_none() {
-                            gs.collide_sfx_timer = Some(0.025);
-                        }
+    // Check `playerOn` (current cell).
+    let px = player.grid_x;
+    let py = player.grid_y;
+    let on_kind = grid.get(px, py).kind;
+    match on_kind {
+        Some(TileKind::WinStar) => {
+            gs.win_anim = MAX_WIN_ANIM;
+            gs.pending_next_level = true;
+            play_sfx(&mut commands, &audio, assets.sfx_win.clone());
+        }
+        Some(TileKind::Key) => {
+            player.keys += 1;
+            if let Some(e) = grid.get_mut(px, py).entity.take() {
+                commands.entity(e).despawn_recursive();
+            }
+            grid.get_mut(px, py).kind = None;
+            play_sfx(&mut commands, &audio, assets.sfx_key.clone());
+        }
+        Some(TileKind::BombItem) => {
+            player.bombs += 1;
+            if let Some(e) = grid.get_mut(px, py).entity.take() {
+                commands.entity(e).despawn_recursive();
+            }
+            grid.get_mut(px, py).kind = None;
+        }
+        Some(TileKind::Button { pressed: false }) => {
+            gs.button_pressed = true;
+            if let Some(TileKind::Button { ref mut pressed }) = grid.get_mut(px, py).kind {
+                *pressed = true;
+            }
+            if let Some(be) = grid.get(px, py).entity {
+                if let Ok((mut btn, mut bspr)) = buttons.get_mut(be) {
+                    btn.pressed = true;
+                    if let Some(ref mut atlas) = bspr.texture_atlas {
+                        atlas.index = 1;
                     }
                 }
             }
-
-            // Check `playerOn` (current cell).
-            let px = player.grid_x;
-            let py = player.grid_y;
-            let on_kind = grid.get(px, py).kind;
-            match on_kind {
-                Some(TileKind::WinStar) => {
-                    gs.win_anim = MAX_WIN_ANIM;
-                    gs.pending_next_level = true;
-                    play_sfx(&mut commands, &audio, assets.sfx_win.clone());
-                }
-                Some(TileKind::Key) => {
-                    player.keys += 1;
-                    if let Some(e) = grid.get_mut(px, py).entity.take() {
-                        commands.entity(e).despawn_recursive();
-                    }
-                    grid.get_mut(px, py).kind = None;
-                    play_sfx(&mut commands, &audio, assets.sfx_key.clone());
-                }
-                Some(TileKind::BombItem) => {
-                    player.bombs += 1;
-                    if let Some(e) = grid.get_mut(px, py).entity.take() {
-                        commands.entity(e).despawn_recursive();
-                    }
-                    grid.get_mut(px, py).kind = None;
-                }
-                Some(TileKind::Button { pressed: false }) => {
-                    gs.button_pressed = true;
-                    if let Some(TileKind::Button { ref mut pressed }) = grid.get_mut(px, py).kind {
-                        *pressed = true;
-                    }
-                    if let Some(be) = grid.get(px, py).entity {
-                        if let Ok((_, mut btn, mut bspr)) = buttons.get_mut(be) {
-                            btn.pressed = true;
-                            if let Some(ref mut atlas) = bspr.texture_atlas {
-                                atlas.index = 1;
-                            }
-                        }
-                    }
-                    play_sfx(&mut commands, &audio, assets.sfx_button.clone());
-                }
-                Some(TileKind::Dash { dir }) => {
-                    let (dx, dy) = dir.grid_delta();
-                    let blocked = grid.adj(px, py, dx, dy).is_some_and(|(_, c)| c.is_solid());
-                    if !blocked {
-                        player.dir = (dx, dy);
-                    }
-                }
-                Some(TileKind::Spikes) => {
-                    play_sfx(&mut commands, &audio, assets.sfx_die.clone());
-                    gs.pending_restart = true;
-                }
-                Some(TileKind::Trap { on: true, .. }) => {
-                    play_sfx(&mut commands, &audio, assets.sfx_die.clone());
-                    gs.pending_restart = true;
-                }
-                Some(TileKind::Portal) => {
-                    if let Some((src_e, _, _, src_cd)) =
-                        portal_positions.iter().find(|(_, gx, gy, _)| *gx == px && *gy == py)
+            play_sfx(&mut commands, &audio, assets.sfx_button.clone());
+        }
+        Some(TileKind::Dash { dir }) => {
+            let (dx, dy) = dir.grid_delta();
+            let blocked = grid.adj(px, py, dx, dy).is_some_and(|(_, c)| c.is_solid());
+            if !blocked {
+                player.dir = (dx, dy);
+            }
+        }
+        Some(TileKind::Spikes) => {
+            play_sfx(&mut commands, &audio, assets.sfx_die.clone());
+            gs.pending_restart = true;
+        }
+        Some(TileKind::Trap { on: true, .. }) => {
+            play_sfx(&mut commands, &audio, assets.sfx_die.clone());
+            gs.pending_restart = true;
+        }
+        Some(TileKind::Portal) => {
+            let mut portal_positions: Vec<(Entity, usize, usize, u32)> = Vec::new();
+            for (pe, tc, portal) in &portals {
+                portal_positions.push((pe, tc.gx, tc.gy, portal.cooldown));
+            }
+            if let Some((src_e, _, _, src_cd)) =
+                portal_positions.iter().find(|(_, gx, gy, _)| *gx == px && *gy == py)
+            {
+                if *src_cd == 0 {
+                    if let Some((dst_e, dx, dy, _)) =
+                        portal_positions.iter().find(|(e, _, _, _)| e != src_e)
                     {
-                        if *src_cd == 0 {
-                            if let Some((dst_e, dx, dy, _)) =
-                                portal_positions.iter().find(|(e, _, _, _)| e != src_e)
-                            {
-                                player.grid_x = *dx;
-                                player.grid_y = *dy;
-                                let wp = grid_to_world(*dx as f32, *dy as f32);
-                                player.pos = wp;
-                                tf.translation = wp.extend(Z_PLAYER);
-                                portal_cd_updates.push((*src_e, PORTAL_COOLDOWN_TICKS));
-                                portal_cd_updates.push((*dst_e, PORTAL_COOLDOWN_TICKS));
-                                play_sfx(&mut commands, &audio, assets.sfx_portal.clone());
-                            }
+                        player.grid_x = *dx;
+                        player.grid_y = *dy;
+                        let wp = grid_to_world(*dx as f32, *dy as f32);
+                        player.pos = wp;
+                        tf.translation = wp.extend(Z_PLAYER);
+                        if let Ok((_, _, mut sp)) = portals.get_mut(*src_e) {
+                            sp.cooldown = PORTAL_COOLDOWN_TICKS;
                         }
+                        if let Ok((_, _, mut dp)) = portals.get_mut(*dst_e) {
+                            dp.cooldown = PORTAL_COOLDOWN_TICKS;
+                        }
+                        play_sfx(&mut commands, &audio, assets.sfx_portal.clone());
                     }
                 }
-                _ => {}
             }
-
-            // Deadly cell check (bullet hit).
-            if grid.get(player.grid_x, player.grid_y).is_deadly() && !gs.editor_mode {
-                play_sfx(&mut commands, &audio, assets.sfx_die.clone());
-                gs.pending_restart = true;
-            }
-
-            // Smooth interpolation + squash/bob animation.
-            let target = grid_to_world(player.grid_x as f32, player.grid_y as f32);
-            player.pos += (target - player.pos) * lerp_factor;
-            tf.translation = player.pos.extend(Z_PLAYER);
-            sprite.custom_size = Some(Vec2::new(TILE_SIZE, TILE_SIZE - bob));
         }
+        _ => {}
     }
 
-    // Apply portal cooldown updates.
-    for (pe, cd) in portal_cd_updates {
-        if let Ok((_, _, mut portal, _)) = portals.get_mut(pe) {
-            portal.cooldown = cd;
-        }
+    // Deadly cell check (bullet hit).
+    if grid.get(player.grid_x, player.grid_y).is_deadly() && !gs.editor_mode {
+        play_sfx(&mut commands, &audio, assets.sfx_die.clone());
+        gs.pending_restart = true;
     }
+
+    // Smooth interpolation + squash/bob animation.
+    let target = grid_to_world(player.grid_x as f32, player.grid_y as f32);
+    let delta = (target - player.pos) * lerp_factor;
+    player.pos += delta;
+    tf.translation = player.pos.extend(Z_PLAYER);
+    sprite.custom_size = Some(Vec2::new(TILE_SIZE, TILE_SIZE - bob));
 }
