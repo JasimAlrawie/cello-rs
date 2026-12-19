@@ -17,7 +17,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -44,7 +44,7 @@ jobs:
           Compress-Archive -Path $dist -DestinationPath "cello-windows-x86_64.zip" -Force
 
       - name: Upload Windows x64 artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cello-windows-x86_64
           path: cello-windows-x86_64.zip
@@ -58,7 +58,7 @@ jobs:
       contents: write
     steps:
       - name: Download Windows build artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: cello-windows-x86_64
           path: release-artifacts
