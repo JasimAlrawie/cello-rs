@@ -789,7 +789,7 @@ pub fn update_ui(
     mut curtain_q: Query<(&mut Node, &mut Visibility), (With<WinCurtain>, Without<ToastNode>, Without<FloatingTitle>, Without<EndPlayerImage>)>,
     mut curtain_text_q: Query<&mut Text, (With<WinCurtainText>, Without<HudLevelText>, Without<HudKeysText>, Without<HudBombsText>, Without<ToastText>)>,
     mut editor_q: Query<&mut Visibility, (With<EditorUiRoot>, Without<ToastNode>, Without<WinCurtain>)>,
-    mut tool_btns: Query<(&EditorToolBtn, &mut BackgroundColor)>,
+    mut tool_btns: Query<(&EditorToolBtn, &mut BackgroundColor), Without<ToastNode>>,
 ) {
     let t = time.elapsed_secs();
 
