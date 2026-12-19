@@ -1,0 +1,46 @@
+[package]
+name = "cello"
+version = "2.0.0"
+edition = "2021"
+description = "1:1 native Rust + Bevy Engine rewrite of Cello"
+license = "MIT"
+
+[dependencies]
+bevy = { version = "0.15", default-features = false, features = [
+    "bevy_asset",
+    "bevy_audio",
+    "bevy_color",
+    "bevy_core_pipeline",
+    "bevy_log",
+    "bevy_render",
+    "bevy_sprite",
+    "bevy_state",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_winit",
+    "default_font",
+    "mp3",
+    "multi_threaded",
+    "png",
+    "wav",
+    "wayland",
+    "x11",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.8"
+
+# Fast dev builds: optimize dependencies heavily, keep own crate snappy.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Maximum runtime optimization for native release builds.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
