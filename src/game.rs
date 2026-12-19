@@ -839,6 +839,7 @@ pub fn handle_input(
     mut grid: ResMut<CellGrid>,
     mut next_state: ResMut<NextState<AppState>>,
     mut player_q: Query<&mut PlayerEntity>,
+    mut doors: Query<&mut DoorTile>,
 ) {
     if keys.just_pressed(KeyCode::Slash) {
         gs.editor_mode = !gs.editor_mode;
@@ -898,10 +899,29 @@ pub fn handle_input(
 
     if let Some((dx, dy)) = req_dir {
         play_sfx(&mut commands, &audio, assets.sfx_move.clone());
+        // Check if player is pushing directly into a locked door while holding a key.
+        let mut unlocked_front = false;
+        if let Some(((fx, fy), fcell)) = grid.adj(player.grid_x, player.grid_y, dx, dy) {
+            if let Some(TileKind::Door { unlocked: false }) = fcell.kind {
+                if player.keys > 0 {
+                    player.keys -= 1;
+                    if let Some(TileKind::Door { ref mut unlocked }) = grid.get_mut(fx, fy).kind {
+                        *unlocked = true;
+                    }
+                    if let Some(fe) = grid.get(fx, fy).entity {
+                        if let Ok(mut d) = doors.get_mut(fe) {
+                            d.unlocked = true;
+                        }
+                    }
+                    play_sfx(&mut commands, &audio, assets.sfx_door.clone());
+                    unlocked_front = true;
+                }
+            }
+        }
         let adj_solid = grid
             .adj(player.grid_x, player.grid_y, dx, dy)
             .is_some_and(|(_, c)| c.is_solid());
-        if adj_solid {
+        if adj_solid && !unlocked_front {
             player.dir = (0, 0);
         } else {
             player.dir = (dx, dy);
@@ -1173,9 +1193,8 @@ pub fn tick_portals_and_hazards(
     mut bullets: Query<(Entity, &mut BulletEntity, &mut Transform), (Without<PortalTile>, Without<PortalInnerLayer>, Without<PortalParticle>)>,
     mut bombs: Query<(Entity, &TileCell, &mut BombTile, &mut Sprite)>,
 ) {
-    let dt = time.delta_secs();
+    let _ = time.delta_secs();
     let fc = gs.frame_count;
-    let lerp_factor = (dt / 0.1).clamp(0.0, 1.0);
 
     // Portals: animate rotation, cooldowns, and cyan particles.
     let mut portal_positions: Vec<(Entity, usize, usize, u32)> = Vec::new();
@@ -1268,7 +1287,7 @@ pub fn tick_portals_and_hazards(
     // Bullets.
     let step_bullets = fc % BULLET_STEP_INTERVAL == 0;
     let mut portal_cd_updates: Vec<(Entity, u32)> = Vec::new();
-    for (be, mut bullet, mut tf) in &mut bullets {
+    for (be, mut bullet, _tf) in &mut bullets {
         let mut dead = false;
         if step_bullets {
             let old_x = bullet.gx;
@@ -1322,10 +1341,7 @@ pub fn tick_portals_and_hazards(
             commands.entity(be).despawn();
             continue;
         }
-        let target = grid_to_world(bullet.gx as f32, bullet.gy as f32);
-        let delta = (target - bullet.pos) * lerp_factor;
-        bullet.pos += delta;
-        tf.translation = bullet.pos.extend(Z_BULLET);
+        // Visual interpolation runs every display frame in `smooth_render_transforms`.
     }
 
     for (pe, cd) in portal_cd_updates {
@@ -1532,10 +1548,38 @@ pub fn tick_player(
         gs.pending_restart = true;
     }
 
-    // Smooth interpolation + squash/bob animation.
-    let target = grid_to_world(player.grid_x as f32, player.grid_y as f32);
-    let delta = (target - player.pos) * lerp_factor;
-    player.pos += delta;
-    tf.translation = player.pos.extend(Z_PLAYER);
-    sprite.custom_size = Some(Vec2::new(TILE_SIZE, TILE_SIZE - bob));
+    // Smooth position & bob animation run every display frame in `smooth_render_transforms`.
+    let _ = (lerp_factor, bob, &mut tf, &mut sprite);
+}
+
+
+/// Runs every display frame in `Update` for silky-smooth 60/120/144/240+ FPS visual interpolation,
+/// completely eliminating 60 Hz FixedUpdate stutter on high-refresh-rate monitors.
+pub fn smooth_render_transforms(
+    time: Res<Time>,
+    gs: Res<GameState>,
+    mut player_q: Query<(&mut PlayerEntity, &mut Transform, &mut Sprite), Without<BulletEntity>>,
+    mut bullets_q: Query<(&mut BulletEntity, &mut Transform), Without<PlayerEntity>>,
+) {
+    let dt = time.delta_secs();
+    // Frame-rate-independent exponential smoothing matching original `dt / 0.1` feel at 60 Hz.
+    let alpha = 1.0 - (-12.0 * dt).exp();
+    let bob = (time.elapsed_secs() * 6.0).sin();
+
+    if let Ok((mut player, mut tf, mut sprite)) = player_q.get_single_mut() {
+        let target = grid_to_world(player.grid_x as f32, player.grid_y as f32);
+        let delta = (target - player.pos) * alpha;
+        player.pos += delta;
+        tf.translation = player.pos.extend(Z_PLAYER);
+        if gs.play {
+            sprite.custom_size = Some(Vec2::new(TILE_SIZE, TILE_SIZE - bob));
+        }
+    }
+
+    for (mut bullet, mut tf) in &mut bullets_q {
+        let target = grid_to_world(bullet.gx as f32, bullet.gy as f32);
+        let delta = (target - bullet.pos) * alpha;
+        bullet.pos += delta;
+        tf.translation = bullet.pos.extend(Z_BULLET);
+    }
 }

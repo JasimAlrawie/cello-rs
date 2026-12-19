@@ -800,23 +800,32 @@ pub fn update_ui(
         node.top = Val::Px((gs.frame_count as f32 / 10.0).sin() * 4.0);
     }
 
-    if let Ok(player) = player_q.get_single() {
+    if gs.is_changed() {
         for mut txt in &mut lvl_text_q {
             txt.0 = format!("level: {}", gs.level);
         }
+    }
+    if let Ok(player) = player_q.get_single() {
         for mut txt in &mut keys_text_q {
-            txt.0 = if player.keys > 0 {
-                format!("Keys: {}", player.keys)
-            } else {
-                String::new()
-            };
+            let expected_len = if player.keys > 0 { 6 } else { 0 };
+            if expected_len == 0 && !txt.0.is_empty() {
+                txt.0.clear();
+            } else if player.keys > 0 {
+                let s = format!("Keys: {}", player.keys);
+                if txt.0 != s {
+                    txt.0 = s;
+                }
+            }
         }
         for mut txt in &mut bombs_text_q {
-            txt.0 = if player.bombs > 0 {
-                format!("Bombs: {}", player.bombs)
-            } else {
-                String::new()
-            };
+            if player.bombs == 0 && !txt.0.is_empty() {
+                txt.0.clear();
+            } else if player.bombs > 0 {
+                let s = format!("Bombs: {}", player.bombs);
+                if txt.0 != s {
+                    txt.0 = s;
+                }
+            }
         }
     }
 

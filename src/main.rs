@@ -10,7 +10,7 @@ use audio::{sync_music_mute, AudioState};
 use constants::{FIXED_HZ, WORLD_H, WORLD_W};
 use game::{
     handle_editor_mouse, handle_input, orient_adjacent_tiles,
-    process_level_requests, setup_world, tick_player, tick_portals_and_hazards, tick_timers_and_idle, AppState, CellGrid, GameState, ProceduralSprites,
+    process_level_requests, setup_world, smooth_render_transforms, tick_player, tick_portals_and_hazards, tick_timers_and_idle, AppState, CellGrid, GameState, ProceduralSprites,
 };
 use level::LevelBank;
 use ui::{
@@ -72,6 +72,7 @@ fn main() {
                 handle_editor_mouse,
                 process_level_requests,
                 orient_adjacent_tiles,
+                smooth_render_transforms,
             )
                 .chain()
                 .run_if(in_state(AppState::Playing)),
